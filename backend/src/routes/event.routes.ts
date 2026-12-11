@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { bookEventTickets } from '../controllers/booking.controller';
 import {
+  addEventSeats,
   createEvent,
   deleteEvent,
   getEventById,
@@ -12,6 +13,7 @@ import { authenticate, authorizeRoles } from '../middleware/auth.middleware';
 import { validateRequest } from '../middleware/validate.middleware';
 import { bookTicketsSchema } from '../validators/booking.validator';
 import {
+  addSeatsSchema,
   createEventSchema,
   eventIdParamSchema,
   searchEventsQuerySchema,
@@ -25,6 +27,13 @@ router.get('/search', validateRequest(searchEventsQuerySchema), searchEvents);
 router.get('/:id', validateRequest(eventIdParamSchema), getEventById);
 
 router.post('/:id/book', authenticate, validateRequest(bookTicketsSchema), bookEventTickets);
+router.post(
+  '/:id/add-seats',
+  authenticate,
+  authorizeRoles('ADMIN'),
+  validateRequest(addSeatsSchema),
+  addEventSeats,
+);
 
 router.post('/', authenticate, authorizeRoles('ADMIN'), validateRequest(createEventSchema), createEvent);
 router.put(

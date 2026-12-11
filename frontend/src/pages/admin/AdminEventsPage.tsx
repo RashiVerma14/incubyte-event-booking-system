@@ -70,11 +70,11 @@ export const AdminEventsPage: React.FC = () => {
     }
   };
 
-  const handleAddSeats = async (eventId: string, addSeats: number) => {
+  const handleAddSeats = async (eventId: string, seats: number) => {
     setIsSubmitting(true);
     try {
-      await eventService.update(eventId, { addSeats });
-      showToast(`Added ${addSeats} seat(s) successfully.`, 'success');
+      await eventService.addSeats(eventId, seats);
+      showToast(`Added ${seats} seat(s) successfully.`, 'success');
       setSeatsTarget(null);
       await loadEvents();
     } catch (err) {

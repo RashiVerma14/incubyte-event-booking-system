@@ -193,6 +193,24 @@ export class EventService {
     return event;
   }
 
+  async addSeats(eventId: string, seats: number): Promise<IEvent> {
+    if (!Number.isInteger(seats) || seats < 1) {
+      throw new AppError('Seat count must be a positive whole number', 400);
+    }
+
+    const updatedEvent = await EventModel.findOneAndUpdate(
+      { _id: eventId },
+      { $inc: { totalSeats: seats, availableSeats: seats } },
+      { new: true },
+    );
+
+    if (!updatedEvent) {
+      throw new AppError('Event not found', 404);
+    }
+
+    return updatedEvent;
+  }
+
   async deleteEvent(eventId: string): Promise<void> {
     const event = await EventModel.findById(eventId);
     if (!event) {

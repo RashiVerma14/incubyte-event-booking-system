@@ -49,6 +49,15 @@ export const updateEvent = asyncHandler(async (req: Request, res: Response): Pro
   });
 });
 
+export const addEventSeats = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const event = await eventService.addSeats(String(req.params.id), req.body.seats);
+  res.status(200).json({
+    success: true,
+    message: 'Seats added successfully',
+    data: { event },
+  });
+});
+
 export const deleteEvent = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   await eventService.deleteEvent(String(req.params.id));
   res.status(200).json({

@@ -44,6 +44,14 @@ export const eventService = {
     return res.data.data.event;
   },
 
+  async addSeats(id: string, seats: number): Promise<EventItem> {
+    const res = await apiClient.post<{ data: { event: EventItem } }>(
+      `/events/${id}/add-seats`,
+      { seats },
+    );
+    return res.data.data.event;
+  },
+
   async remove(id: string): Promise<void> {
     await apiClient.delete(`/events/${id}`);
   },

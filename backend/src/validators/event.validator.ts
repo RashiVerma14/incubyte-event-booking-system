@@ -102,6 +102,23 @@ export const searchEventsQuerySchema = z.object({
   }),
 });
 
+export const addSeatsSchema = z.object({
+  params: z.object({
+    id: z.string().regex(objectIdRegex, 'Invalid event ID format'),
+  }),
+  body: z.object({
+    seats: z
+      .number({
+        required_error: 'Seat count is required',
+        invalid_type_error: 'Seat count must be a positive integer',
+      })
+      .int('Seat count must be a positive whole number')
+      .min(1, 'Seat count must be at least 1')
+      .max(100000, 'Seat count cannot exceed 100000'),
+  }),
+});
+
 export type CreateEventInput = z.infer<typeof createEventSchema>['body'];
 export type UpdateEventInput = z.infer<typeof updateEventSchema>['body'];
+export type AddSeatsInput = z.infer<typeof addSeatsSchema>['body'];
 export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>['query'];
