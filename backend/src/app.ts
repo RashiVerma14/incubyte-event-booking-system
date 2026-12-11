@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
+import { connectDatabase } from './config/db';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import adminRoutes from './routes/admin.routes';
@@ -32,6 +33,17 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '1mb' }));
+
+if (process.env.VERCEL) {
+  app.use(async (_req, _res, next) => {
+    try {
+      await connectDatabase(env.MONGODB_URI);
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
+}
 
 app.get('/api/health', (_req, res) => {
   res.status(200).json({
