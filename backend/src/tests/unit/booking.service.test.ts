@@ -168,4 +168,24 @@ describe('BookingService (Unit)', () => {
       bookingService.cancelBooking(user._id.toString(), booking._id.toString()),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
+
+  it('prevents double seat restoration when cancellation is triggered concurrently', async () => {
+    const { user, event } = await createUserAndEvent({ totalSeats: 10, price: 800 });
+    const booking = await bookingService.bookTickets(user._id.toString(), event._id.toString(), 4);
+
+    const cancelAttempts = await Promise.allSettled([
+      bookingService.cancelBooking(user._id.toString(), booking._id.toString()),
+      bookingService.cancelBooking(user._id.toString(), booking._id.toString()),
+      bookingService.cancelBooking(user._id.toString(), booking._id.toString()),
+    ]);
+
+    const succeeded = cancelAttempts.filter((r) => r.status === 'fulfilled');
+    const failed = cancelAttempts.filter((r) => r.status === 'rejected');
+
+    expect(succeeded).toHaveLength(1);
+    expect(failed).toHaveLength(2);
+
+    const afterCancel = await EventModel.findById(event._id);
+    expect(afterCancel!.availableSeats).toBe(10);
+  });
 });

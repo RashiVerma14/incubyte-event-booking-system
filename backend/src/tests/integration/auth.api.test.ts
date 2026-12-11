@@ -1,6 +1,8 @@
 import request from 'supertest';
 import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
 import app from '../../app';
+import { env } from '../../config/env';
 import { UserModel } from '../../models/user.model';
 import { clearTestDb, connectTestDb, disconnectTestDb } from '../setup/testDb';
 
@@ -79,6 +81,37 @@ describe('Auth & Authorization API (Integration)', () => {
         .get('/api/auth/me')
         .set('Authorization', 'Bearer invalid.jwt.token');
       expect(badToken.status).toBe(401);
+
+      const expiredToken = jwt.sign(
+        { sub: '507f1f77bcf86cd799439011', email: 'exp@example.com', role: 'USER' },
+        env.JWT_SECRET,
+        { expiresIn: -10 },
+      );
+      const expiredRes = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${expiredToken}`);
+      expect(expiredRes.status).toBe(401);
+
+      const wrongLogin = await request(app).post('/api/auth/login').send({
+        email: 'rohan@example.com',
+        password: 'WrongPassword!',
+      });
+      expect(wrongLogin.status).toBe(401);
+    });
+
+    it('returns 401 when JWT belongs to a deleted user', async () => {
+      const reg = await request(app).post('/api/auth/register').send({
+        name: 'Temp User',
+        email: 'temp@example.com',
+        password: 'Password123!',
+      });
+      const token = reg.body.data.token as string;
+      await UserModel.deleteOne({ email: 'temp@example.com' });
+
+      const meRes = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${token}`);
+      expect(meRes.status).toBe(401);
     });
   });
 

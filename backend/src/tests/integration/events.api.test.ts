@@ -137,6 +137,15 @@ describe('Events API (Integration)', () => {
     expect(searchRes.status).toBe(200);
     expect(searchRes.body.data.events).toHaveLength(1);
     expect(searchRes.body.data.events[0].eventCode).toBe('CONF-2026');
+
+    const startIso = new Date(Date.now() + 15 * 86400000).toISOString();
+    const endIso = new Date(Date.now() + 25 * 86400000).toISOString();
+    const dateFilteredRes = await request(app).get(
+      `/api/events/search?startDate=${encodeURIComponent(startIso)}&endDate=${encodeURIComponent(endIso)}&sortBy=price&order=desc`,
+    );
+    expect(dateFilteredRes.status).toBe(200);
+    expect(dateFilteredRes.body.data.events).toHaveLength(1);
+    expect(dateFilteredRes.body.data.events[0].eventCode).toBe('THEATRE-2026');
   });
 
   it('retrieves, updates (including adding seats), and deletes an event', async () => {
@@ -180,5 +189,87 @@ describe('Events API (Integration)', () => {
 
     const afterDelete = await request(app).get(`/api/events/${eventId}`);
     expect(afterDelete.status).toBe(404);
+  });
+
+  describe('POST /api/events/:id/add-seats', () => {
+    it('adds seats for ADMIN, validates seat quantity, and enforces authorization', async () => {
+      const event = await EventModel.create({
+        eventCode: 'SEAT-API-01',
+        name: 'Symphony Gala',
+        description: 'Grand symphony hall performance.',
+        venue: 'NCPA, Mumbai',
+        category: 'Concert',
+        dateTime: new Date(Date.now() + 14 * 86400000),
+        price: 1500,
+        totalSeats: 100,
+        availableSeats: 60, // 40 already booked
+        imageUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1200',
+      });
+
+      // Unauthenticated -> 401
+      const unauthRes = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .send({ seats: 20 });
+      expect(unauthRes.status).toBe(401);
+
+      // Non-admin USER -> 403
+      const userRes = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ seats: 20 });
+      expect(userRes.status).toBe(403);
+
+      // Missing seats field -> 400
+      const missingRes = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({});
+      expect(missingRes.status).toBe(400);
+
+      // Zero seats -> 400
+      const zeroRes = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 0 });
+      expect(zeroRes.status).toBe(400);
+
+      // Negative seats -> 400
+      const negativeRes = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: -10 });
+      expect(negativeRes.status).toBe(400);
+
+      // Decimal seats -> 400
+      const decimalRes = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 12.5 });
+      expect(decimalRes.status).toBe(400);
+
+      // Invalid body type -> 400
+      const stringRes = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 'fifty' });
+      expect(stringRes.status).toBe(400);
+
+      // Nonexistent event -> 404
+      const missingEventRes = await request(app)
+        .post('/api/events/507f1f77bcf86cd799439011/add-seats')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 25 });
+      expect(missingEventRes.status).toBe(404);
+
+      // Valid ADMIN seat addition -> 200
+      const successRes = await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 50 });
+      expect(successRes.status).toBe(200);
+      expect(successRes.body.success).toBe(true);
+      expect(successRes.body.data.event.totalSeats).toBe(150);
+      expect(successRes.body.data.event.availableSeats).toBe(110);
+    });
   });
 });

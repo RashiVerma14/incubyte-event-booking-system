@@ -12,6 +12,7 @@ jest.mock('../services', () => ({
   eventService: {
     create: jest.fn(),
     update: jest.fn(),
+    addSeats: jest.fn(),
     remove: jest.fn(),
   },
   getApiErrorMessage: jest.fn((_err: unknown, fallback: string) => fallback),
@@ -71,6 +72,62 @@ describe('AdminEventsPage', () => {
 
     await waitFor(() => {
       expect(mockedEventService.remove).toHaveBeenCalledWith('evt-99');
+    });
+  });
+
+  it('adds seats via the dedicated addSeats endpoint when submitting AddSeatsModal', async () => {
+    const user = userEvent.setup();
+    const sampleEvent = {
+      _id: 'evt-100',
+      eventCode: 'ADM-SEAT',
+      name: 'Jazz Night',
+      description: 'Live jazz event',
+      venue: 'Pune',
+      category: 'Concert',
+      dateTime: futureDate,
+      price: 900,
+      totalSeats: 100,
+      availableSeats: 60,
+      imageUrl: 'https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=800',
+      isFeatured: false,
+      createdAt: futureDate,
+      updatedAt: futureDate,
+    };
+
+    mockedAdminService.getAllEvents
+      .mockResolvedValueOnce({
+        events: [sampleEvent],
+        meta: { page: 1, limit: 15, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        events: [{ ...sampleEvent, totalSeats: 140, availableSeats: 100 }],
+        meta: { page: 1, limit: 15, total: 1, totalPages: 1 },
+      });
+
+    mockedEventService.addSeats.mockResolvedValueOnce({
+      ...sampleEvent,
+      totalSeats: 140,
+      availableSeats: 100,
+    });
+
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <AdminEventsPage />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Jazz Night')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /add seats for jazz night/i }));
+    const input = screen.getByRole('spinbutton');
+    await user.clear(input);
+    await user.type(input, '40');
+    await user.click(screen.getByRole('button', { name: /add capacity/i }));
+
+    await waitFor(() => {
+      expect(mockedEventService.addSeats).toHaveBeenCalledWith('evt-100', 40);
     });
   });
 });

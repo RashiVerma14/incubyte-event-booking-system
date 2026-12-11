@@ -181,4 +181,64 @@ describe('Bookings, Cancellation & Admin Stats API (Integration)', () => {
     const refreshed = await EventModel.findById(event._id);
     expect(refreshed!.availableSeats).toBe(1);
   });
+
+  it('keeps availableSeats unchanged on invalid or past-event booking attempts and handles concurrent cancellations safely', async () => {
+    const pastEvent = await EventModel.create({
+      eventCode: 'PAST-BOOK-01',
+      name: 'Past Event',
+      description: 'Event already started in the past.',
+      venue: 'Delhi',
+      category: 'Concert',
+      dateTime: futureDate(-2),
+      price: 500,
+      totalSeats: 20,
+      availableSeats: 20,
+      imageUrl: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=800',
+    });
+
+    const pastBookRes = await request(app)
+      .post(`/api/events/${pastEvent._id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 });
+    expect(pastBookRes.status).toBe(400);
+
+    const pastAfter = await EventModel.findById(pastEvent._id);
+    expect(pastAfter!.availableSeats).toBe(20);
+
+    const activeEvent = await EventModel.create({
+      eventCode: 'CONC-CANCEL-01',
+      name: 'Concurrent Cancel Event',
+      description: 'Testing simultaneous cancellation safety.',
+      venue: 'Mumbai',
+      category: 'Theatre',
+      dateTime: futureDate(10),
+      price: 1000,
+      totalSeats: 10,
+      availableSeats: 10,
+      imageUrl: 'https://images.unsplash.com/photo-1503095396549-807759245b35?w=800',
+    });
+
+    const booked = await request(app)
+      .post(`/api/events/${activeEvent._id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 3 });
+    expect(booked.status).toBe(201);
+    const bookingId = booked.body.data.booking._id as string;
+
+    // Concurrent cancellations on the same booking
+    const cancelResponses = await Promise.all([
+      request(app)
+        .post(`/api/bookings/${bookingId}/cancel`)
+        .set('Authorization', `Bearer ${userToken}`),
+      request(app)
+        .post(`/api/bookings/${bookingId}/cancel`)
+        .set('Authorization', `Bearer ${userToken}`),
+    ]);
+
+    expect(cancelResponses.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(cancelResponses.filter((r) => r.status === 400)).toHaveLength(1);
+
+    const finalEvent = await EventModel.findById(activeEvent._id);
+    expect(finalEvent!.availableSeats).toBe(10);
+  });
 });

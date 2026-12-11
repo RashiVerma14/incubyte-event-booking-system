@@ -164,4 +164,38 @@ describe('EventService (Unit)', () => {
       }),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
+
+  it('adds seats atomically via addSeats while preserving booked seats and rejecting invalid quantities', async () => {
+    const event = await EventModel.create({
+      eventCode: 'ADD-SEAT-UNIT',
+      name: 'Acoustic Evening',
+      description: 'Live unplugged performance.',
+      venue: 'Habitat, Mumbai',
+      category: 'Concert',
+      dateTime: futureDate(10),
+      price: 699,
+      totalSeats: 80,
+      availableSeats: 55, // 25 booked
+      imageUrl: 'https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?w=1200',
+    });
+
+    const updated = await eventService.addSeats(event._id.toString(), 45);
+    expect(updated.totalSeats).toBe(125);
+    expect(updated.availableSeats).toBe(100);
+
+    await expect(eventService.addSeats(event._id.toString(), 0)).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(eventService.addSeats(event._id.toString(), -5)).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(eventService.addSeats(event._id.toString(), 2.5)).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(
+      eventService.addSeats('507f1f77bcf86cd799439011', 10),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  });
 });
