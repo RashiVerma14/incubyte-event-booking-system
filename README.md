@@ -1,6 +1,12 @@
 # VyBora — Event Ticket Booking System
 
-A full-stack, production-quality **Event Ticket Booking System** built with **Node.js, TypeScript, Express.js, MongoDB/Mongoose, React, Vite, Tailwind CSS, and Framer Motion**. Designed with a vibrant, modern event-discovery interface, atomic seat reservation to prevent overselling, role-based access control (`USER` & `ADMIN`), and test-driven backend and frontend test suites.
+A full-stack, production-quality **Event Ticket Booking System** built with **Node.js, TypeScript, Express.js, MongoDB/Mongoose, React, Vite, Tailwind CSS, and Framer Motion**. Designed with a vibrant, modern event-discovery interface, atomic seat reservation to prevent overselling, role-based access control (`USER` & `ADMIN`), and automated backend and frontend test suites.
+
+---
+
+## Problem Statement
+
+Live event platforms often suffer from two critical failure modes: **race conditions that oversell limited seats** when multiple users book simultaneously, and **weak separation between public browsing, customer booking ownership, and admin capacity management**. VyBora solves this with atomic conditional MongoDB seat reservations, booking-time price snapshots, owner-locked pre-event cancellations, and strict backend JWT + role-based authorization.
 
 ---
 
@@ -43,6 +49,16 @@ The frontend uses **React Context (`AuthContext`, `ToastContext`)**, a centraliz
 
 ---
 
+## Database Design
+
+VyBora persists data in **MongoDB** across three Mongoose collections:
+
+1. **`User`**: `name`, `email` (unique lowercase index), `passwordHash` (`select: false`, bcrypt), `role` (`USER` | `ADMIN`, default `USER`), timestamps.
+2. **`Event`**: `eventCode` (unique uppercase index), `name`, `description`, `venue`, `category`, `dateTime`, `price`, `totalSeats`, `availableSeats` (`0 <= availableSeats <= totalSeats`), `imageUrl`, `isFeatured`, timestamps, plus compound/text indexes for search and filtering.
+3. **`Booking`**: `user` (ref `User`), `event` (ref `Event`), `tickets` (integer >= 1), `ticketPriceAtBooking`, `totalAmount`, `status` (`CONFIRMED` | `CANCELLED`), `bookedAt`, `cancelledAt`, timestamps.
+
+---
+
 ## Folder Structure
 
 ```text
@@ -51,7 +67,9 @@ VyBora/
 ├── README.md
 ├── docker-compose.yml
 ├── docs/
-│   └── screenshots/
+│   ├── screenshots/
+│   ├── security-audit.md
+│   └── test-report.md
 ├── prompts/
 │   ├── README.md
 │   └── conversation-transcript.jsonl
@@ -193,8 +211,33 @@ Base URL: `http://localhost:5000/api`
 | `GET` | `/events/search` | Public | Filter upcoming events by `q`, `name`, `venue`, `category`, `startDate`, `endDate`, `minPrice`, `maxPrice`, plus pagination/sorting |
 | `GET` | `/events/:id` | Public | Get event details by ID |
 | `POST` | `/events` | `ADMIN` | Create a new event (`eventCode`, `name`, `description`, `venue`, `category`, `dateTime`, `price`, `totalSeats`, `imageUrl`, `isFeatured`) |
-| `PUT` | `/events/:id` | `ADMIN` | Update event details and/or add seats (`addSeats` or `totalSeats`) |
+| `PUT` | `/events/:id` | `ADMIN` | Update event details and/or adjust `totalSeats` / `addSeats` |
+| `POST` | `/events/:id/add-seats` | `ADMIN` | Atomically add `{ "seats": 50 }` positive integer capacity to `totalSeats` and `availableSeats` |
 | `DELETE` | `/events/:id` | `ADMIN` | Delete event (blocked with `409` if upcoming event has `CONFIRMED` bookings) |
+
+#### Example: Add Seats (`POST /api/events/:id/add-seats`)
+- **Headers**: `Authorization: Bearer <ADMIN_JWT_TOKEN>`
+- **Request Body**:
+```json
+{
+  "seats": 50
+}
+```
+- **Success Response (`200 OK`)**:
+```json
+{
+  "success": true,
+  "message": "Seats added successfully",
+  "data": {
+    "event": {
+      "_id": "6759...",
+      "eventCode": "CON-AR-2026",
+      "totalSeats": 850,
+      "availableSeats": 690
+    }
+  }
+}
+```
 
 ### Bookings & Cancellation
 | Method | Endpoint | Access | Description |
@@ -220,10 +263,10 @@ cd backend
 npm test
 npm run test:coverage
 ```
-Observed results on latest run:
+Observed results on latest run (full details in [docs/test-report.md](./docs/test-report.md)):
 - **Test Suites**: `7 passed, 7 total` (`auth.service.test.ts`, `event.service.test.ts`, `booking.service.test.ts`, `auth.api.test.ts`, `events.api.test.ts`, `bookings.api.test.ts`, `admin.api.test.ts`)
-- **Tests**: `24 passed, 24 total`
-- **Coverage**: `85.77%` Statements | `58.95%` Branches | `90.56%` Functions | `87.19%` Lines (`100%` across Models, Routes, and Controllers)
+- **Tests**: `29 passed, 29 total`
+- **Coverage**: `85.11%` Statements | `62.16%` Branches | `85.00%` Functions | `86.39%` Lines (`100%` across Models, Routes, and Controllers)
 
 ### Frontend Tests (Jest + React Testing Library)
 ```bash
@@ -232,8 +275,9 @@ npm test
 npm run test:coverage
 ```
 Observed results on latest run:
-- **Test Suites**: `4 passed, 4 total` (`LoginPage.test.tsx`, `EventDetailsPage.test.tsx`, `MyBookingsPage.test.tsx`, `AdminEventsPage.test.tsx`)
-- **Tests**: `6 passed, 6 total`
+- **Test Suites**: `6 passed, 6 total` (`LoginPage.test.tsx`, `RegisterPage.test.tsx`, `EventsPage.test.tsx`, `EventDetailsPage.test.tsx`, `MyBookingsPage.test.tsx`, `AdminEventsPage.test.tsx`)
+- **Tests**: `10 passed, 10 total`
+- **Coverage**: `49.78%` Statements | `41.97%` Branches | `37.61%` Functions | `49.35%` Lines
 
 ### Linting & Type-Checking
 ```bash
@@ -288,7 +332,7 @@ JWT_SECRET=your_strong_secret_key docker compose up --build
 
 ## Known Limitations
 
-- Frontend unit tests currently cover core user flows (`LoginPage`, `EventDetailsPage`, `MyBookingsPage`, `AdminEventsPage`) with mocked API services (`35.21%` overall frontend statement coverage); adding full page tests for `EventsPage`, `HomePage`, and `AdminDashboardPage` would further increase frontend coverage.
+- Frontend unit tests cover core user flows (`LoginPage`, `RegisterPage`, `EventsPage`, `EventDetailsPage`, `MyBookingsPage`, `AdminEventsPage`) with mocked API services (`49.78%` overall frontend statement coverage); `HomePage`, `AdminDashboardPage`, and `AdminBookingsPage` do not yet have dedicated unit suites.
 - Payment processing is simulated via immediate booking confirmation (`ticketPriceAtBooking * tickets`) since no payment gateway integration was required.
 - Multi-document MongoDB transactions are avoided in favor of atomic conditional `$inc` updates + compensating rollback so the app works identically on standalone local MongoDB instances as well as Atlas replica sets.
 
@@ -296,14 +340,7 @@ JWT_SECRET=your_strong_secret_key docker compose up --build
 
 ## My AI Usage
 
-During this engineering assessment, I used an AI coding assistant (**Antigravity / Gemini**) as a collaborative pair-programming and architecture partner across all phases:
-
-1. **Architecture & Planning (Phase 1)**: Used AI to structure the monorepo layout, Mongoose schemas, index strategy, REST API contracts, and concurrency-safe seat reservation strategy before writing implementation code.
-2. **Test-Driven Development (Phases 2–5)**: Followed a Red–Green–Refactor loop—writing Jest and Supertest unit/integration tests for authentication, RBAC, event search/filtering, concurrent booking race conditions, and cancellation seat restoration prior to implementing services and controllers.
-3. **Frontend Engineering (Phase 6)**: Collaborated with AI to design and implement the Tailwind CSS + Framer Motion UI components, accessible confirmation dialogs, debounced filtering, and React Testing Library tests.
-4. **Verification & Troubleshooting**: AI assisted with diagnosing local sandbox vs. MongoDB loopback connectivity, Express 5 TypeScript `req.params` typing, and Jest + Vite `import.meta.env` compatibility. Every command, build, lint check, and test suite was executed and verified directly against a real local MongoDB server.
-
-### Reflection
-Pairing with AI significantly accelerated boilerplate scaffolding and edge-case test generation (especially concurrent booking race tests and Zod validation schemas), allowing more focus on domain invariants—such as preserving `bookedSeats` when admins adjust seat capacity and preventing double-cancellation seat inflation. All generated code was reviewed, type-checked, linted, and validated against live tests.
-
-The complete, unedited AI conversation transcript is preserved in [`prompts/conversation-transcript.jsonl`](./prompts/conversation-transcript.jsonl).
+- **Tools Used**: I used **Antigravity (Gemini)** as an AI coding and review assistant throughout development.
+- **How It Contributed**: AI assisted with initial architecture design, scaffolding backend Express/Mongoose modules and frontend React/Tailwind components, drafting Jest/Supertest/React Testing Library test cases (including concurrent booking/cancellation and `add-seats` TDD tests), debugging local environment and TypeScript issues, documenting the project, and performing the security audit and transcript redaction.
+- **Reflection**: Using AI accelerated repetitive scaffolding and helped surface edge cases early—such as preventing seat overselling under concurrent requests, maintaining booked-seat invariants when adding capacity, and guarding against double-cancellation seat restoration—while all business rules, security checks, builds, and test suites were verified directly against a real MongoDB database.
+- **Conversation History**: The assessment AI conversation transcript (with credentials and local home paths redacted) is preserved in [`prompts/conversation-transcript.jsonl`](./prompts/conversation-transcript.jsonl), and security/test reports are available in [`docs/security-audit.md`](./docs/security-audit.md) and [`docs/test-report.md`](./docs/test-report.md).
