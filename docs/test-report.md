@@ -116,3 +116,13 @@ npm --prefix frontend run test:coverage
 - **Automated Chrome DevTools Browser E2E**: Earlier browser automation could not connect because Chrome remote debugging (`DevToolsActivePort`) was not active in the user's Chrome session. Instead, live HTTP end-to-end verification (`GET /`, `GET /api/health`, seeded events, booking, and cancellation) was run against the live local servers, and the UI was manually exercised by the user (screenshots archived in `docs/screenshots/`).
 - **Frontend Coverage**: `HomePage`, `AdminDashboardPage`, `AdminBookingsPage`, `Navbar`, `Footer`, and `ProtectedRoute` do not yet have dedicated RTL test suites (`49.78%` overall frontend statement coverage), and frontend tests mock Axios services rather than hitting a live backend inside Jest.
 - **Error Middleware Branch Coverage**: `backend/src/middleware/error.middleware.ts` (`32%` statements) relies on fallback branches for Mongoose `CastError`/duplicate-key/500 handlers that are mostly intercepted by Zod validators and service-level checks first.
+
+---
+
+## 7. TDD Compliance Evidence & Limitations
+
+- **Verified Red–Green–Refactor Cycle**:
+  - `POST /api/events/:id/add-seats` strictly followed Red–Green–Refactor: unit, integration, and frontend modal tests were written first (`f95029c`), verified failing (`404` route missing / `addSeats` undefined), and then implemented (`9c2a7ee`) to pass all checks.
+- **Historical Commit Limitations**:
+  - Initial project modules (`75011e3..64b26da`) were committed in larger feature and test batches (`8a32e13` backend feat → `a839640` backend test; `420864e` frontend feat → `9f9cbcd` frontend test) rather than granular per-feature Red–Green–Refactor commits.
+  - Even though tests were authored alongside or before implementation during those development sessions, **the Git commit log (`75011e3..64b26da`) alone does not demonstrate strict incremental TDD**, and commit history/timestamps have intentionally not been rewritten or fabricated.

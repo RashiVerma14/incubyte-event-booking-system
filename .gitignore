@@ -28,3 +28,6 @@ frontend/coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# Submission archives
+*.zip
